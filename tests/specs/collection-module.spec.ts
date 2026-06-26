@@ -77,3 +77,38 @@ test.describe('REXDataCollectionModule — collection pipeline', () => {
     expect(count).toBe(0)
   })
 })
+
+test.describe('REXDataCollectionModule — enrichment and export', () => {
+  test.beforeEach(async ({ page }) => {
+    await page.goto('/test-page.html')
+    await page.waitForFunction(() => (window as any).__collectionShimLoaded === true)
+    await page.waitForFunction(() => (window as any).__collectionPlugin.database !== null)
+    await seedConfig(page)
+  })
+
+  test('enrichRecords adds PDK-shaped metadata using the rex-core identifier', async ({ page }) => {
+    await dispatch(page, 'enrich-test', { custom: 'value' })
+
+    const enriched = await page.evaluate(async () => {
+      const records = await (window as any).__collectionPlugin.getAllRecords()
+      return (window as any).__collectionPlugin.exportPoints(records)
+    }) as any[]
+
+    const meta = enriched[0]['passive-data-metadata']
+    expect(meta.source).toBe('test-participant-001')
+    expect(meta['generator-id']).toBe('enrich-test')
+    expect(meta.generator).toContain('enrich-test')
+    expect(meta.generator).toContain('Rex Data Collection Test')
+    expect(typeof meta.timestamp).toBe('number')
+    expect(typeof meta.timezone).toBe('string')
+    expect(meta['configuration-hash']).toBeTruthy()
+    expect(enriched[0].configurationHash).toBeUndefined()
+  })
+
+  test('clearRecords empties the store', async ({ page }) => {
+    await dispatch(page, 'clear-test', {})
+    await page.evaluate(() => (window as any).__collectionPlugin.clearRecords())
+    const count = await page.evaluate(() => (window as any).__collectionPlugin.countRecords())
+    expect(count).toBe(0)
+  })
+})

@@ -121,8 +121,93 @@ export class REXDataCollectionModule extends REXServiceWorkerModule {
     // Subclasses override to read their configuration section.
   }
 
+  clearRecords(): Promise<void> {
+    return new Promise<void>((resolve, reject) => {
+      if (this.database === null) {
+        resolve()
+        return
+      }
+
+      const request = this.database.transaction([this.storeName()], 'readwrite').objectStore(this.storeName()).clear()
+
+      request.onsuccess = () => {
+        console.log('[rex-data-collection] All data cleared.')
+        resolve()
+      }
+
+      request.onerror = (event) => {
+        console.error('[rex-data-collection] Failed to clear data:', event)
+        reject(event)
+      }
+    })
+  }
+
+  updateRecords(records: REXDataPointRecord[]): Promise<void> {
+    return new Promise<void>((resolve, reject) => {
+      if (records.length === 0 || this.database === null) {
+        resolve()
+        return
+      }
+
+      const record = records.pop()
+
+      if (record === undefined) {
+        resolve()
+        return
+      }
+
+      const request = this.database.transaction([this.storeName()], 'readwrite').objectStore(this.storeName()).put(record)
+
+      request.onsuccess = () => { this.updateRecords(records).then(resolve, reject) }
+
+      request.onerror = (event) => {
+        console.error('[rex-data-collection] Record update failed:', event)
+        reject(event)
+      }
+    })
+  }
+
+  resolveIdentifier(): Promise<string> {
+    return chrome.runtime.sendMessage({ messageType: 'getIdentifier' })
+      .then((identifier: string) => (identifier === undefined || identifier === null ? 'unknown-id' : identifier).toString().trim())
+  }
+
+  buildMetadata(record: REXDataPointRecord, identifier: string, userAgent: string): REXPointMetadata {
+    const metadata: REXPointMetadata = {
+      source: identifier,
+      generator: record.generatorId + ': ' + userAgent,
+      'generator-id': record.generatorId,
+      timestamp: record.date / 1000,
+      timezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+    }
+
+    if (record.dataPoint.configurationHash !== undefined) {
+      metadata['configuration-hash'] = record.dataPoint.configurationHash
+    }
+
+    return metadata
+  }
+
   enrichRecords(records: REXDataPointRecord[]): Promise<REXDataPoint[]> {
-    return Promise.resolve(records.map((record) => record.dataPoint))
+    const manifest = chrome.runtime.getManifest()
+    const userAgent = manifest.name + '/' + manifest.version + ' ' + navigator.userAgent
+
+    return this.resolveIdentifier()
+      .then((identifier) => {
+        return records.map((record) => {
+          const enriched: REXDataPoint = { ...record.dataPoint }
+
+          enriched['passive-data-metadata'] = this.buildMetadata(record, identifier, userAgent)
+
+          delete enriched.configurationHash
+
+          return enriched
+        })
+      })
+  }
+
+  exportPoints(records: REXDataPointRecord[]): Promise<any> { // eslint-disable-line @typescript-eslint/no-explicit-any, @typescript-eslint/no-unused-vars
+    throw new Error('Implement exportPoints() in the subclass')
   }
 
   logEvent(event: object) {
