@@ -25,7 +25,9 @@ registerREXModule(plugin)
 g.__collectionPlugin = plugin
 g.__REXDataCollectionModule = REXDataCollectionModule
 g.__dispatchEvent = dispatchEvent
-g.__flushDataPoints = () => plugin.persistDataPoints()
+g.__flushDataPoints = () => new Promise<number>((resolve) => {
+  setTimeout(() => { plugin.persistDataPoints().then(resolve) }, 500)
+})
 g.__sendMessage = (message: Record<string, unknown>): Promise<unknown> =>
   new Promise((resolve) => { rexCorePlugin.handleMessage(message, {}, resolve) })
 g.__collectionShimLoaded = true

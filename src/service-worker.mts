@@ -1,5 +1,7 @@
 import { REXConfiguration } from '@bric/rex-core/common'
 import rexCorePlugin, { REXServiceWorkerModule } from '@bric/rex-core/service-worker'
+import stringify from 'json-stable-stringify'
+import { REXContentProcessorManager } from '@bric/rex-content-processing/library'
 
 const DEFAULT_DATABASE_VERSION = 1
 
@@ -123,7 +125,157 @@ export class REXDataCollectionModule extends REXServiceWorkerModule {
     return Promise.resolve(records.map((record) => record.dataPoint))
   }
 
-  persistDataPoints(): Promise<void> {
-    return Promise.resolve()
+  logEvent(event: object) {
+    if (this.shouldCollect() === false) {
+      return
+    }
+
+    if (event !== undefined) {
+      const name = (event as Record<string, unknown>)['name']
+
+      if (['', null, undefined].includes(name as any) === false) { // eslint-disable-line @typescript-eslint/no-explicit-any
+        console.log('[rex-data-collection] Enqueue data point for logging:')
+        console.log(event)
+
+        REXContentProcessorManager.getInstance().processContent(event)
+          .then((processed) => {
+            this.enqueueDataPoint(name as string, processed)
+          })
+      }
+    }
+  }
+
+  enqueueDataPoint(generatorId: string, dataPoint: REXDataPoint) {
+    if (generatorId === null || dataPoint === null) {
+      return
+    }
+
+    rexCorePlugin.fetchConfiguration()
+      .then((configuration: REXConfiguration) => {
+        const record: REXDataPointRecord = { generatorId, dataPoint, date: 0 }
+
+        if (dataPoint.date !== undefined) {
+          let dateObj = dataPoint.date as any // eslint-disable-line @typescript-eslint/no-explicit-any
+
+          if (dateObj instanceof Date) {
+            dateObj = dateObj.getTime()
+          }
+
+          record.date = dateObj
+        } else {
+          record.date = Date.now()
+        }
+
+        const persistPoint = (toPersist: REXDataPointRecord) => {
+          this.annotateDataPoint(toPersist.dataPoint)
+            .then(() => {
+              this.queuedPoints.push(toPersist)
+
+              if (this.queuedPoints.length > 0 && (Date.now() - this.lastPersisted) > 1000) {
+                this.persistDataPoints()
+                  .then((pointsSaved: number) => {
+                    console.log(`[rex-data-collection] ${pointsSaved} points saved successfully.`)
+                  })
+              }
+            })
+        }
+
+        const configString = stringify(configuration)
+
+        if (configString !== undefined) {
+          rexCorePlugin.generateHash(configString)
+            .then((configHash) => {
+              record.dataPoint.configurationHash = `${configHash}`
+              persistPoint(record)
+            })
+        } else {
+          persistPoint(record)
+        }
+      })
+  }
+
+  annotateDataPoint(dataPoint: REXDataPoint): Promise<void> {
+    const pending = [...this.dataPointAnnotators]
+
+    return new Promise<void>((resolve) => {
+      const nextAnnotation = () => {
+        if (pending.length === 0) {
+          resolve()
+        } else {
+          const next = pending.pop()
+
+          if (next !== undefined) {
+            next.annotate(dataPoint).then(() => { nextAnnotation() })
+          } else {
+            resolve()
+          }
+        }
+      }
+
+      nextAnnotation()
+    })
+  }
+
+  persistDataPoints(): Promise<number> {
+    return new Promise<number>((resolve) => {
+      this.lastPersisted = Date.now()
+
+      let pointsSaved = 0
+
+      const storePoint = () => {
+        if (this.queuedPoints.length === 0 || this.database === null) {
+          resolve(pointsSaved)
+        } else {
+          const objectStore = this.database.transaction([this.storeName()], 'readwrite').objectStore(this.storeName())
+          const point = this.queuedPoints.pop()
+
+          if (point !== undefined) {
+            const request = objectStore.add(point)
+
+            request.onsuccess = () => {
+              console.log(`[rex-data-collection] Data point saved: ${point.generatorId}.`)
+              pointsSaved += 1
+              storePoint()
+            }
+
+            request.onerror = (event) => {
+              console.error(`[rex-data-collection] Data point save failed: ${point.generatorId}.`)
+              console.error(event)
+              resolve(pointsSaved)
+            }
+          }
+        }
+      }
+
+      storePoint()
+    })
+  }
+
+  getAllRecords(): Promise<REXDataPointRecord[]> {
+    return new Promise<REXDataPointRecord[]>((resolve) => {
+      if (this.database === null) {
+        resolve([])
+        return
+      }
+
+      const request = this.database.transaction([this.storeName()], 'readonly').objectStore(this.storeName()).getAll()
+
+      request.onsuccess = () => { resolve(request.result) }
+      request.onerror = () => { resolve([]) }
+    })
+  }
+
+  countRecords(): Promise<number> {
+    return new Promise<number>((resolve) => {
+      if (this.database === null) {
+        resolve(0)
+        return
+      }
+
+      const request = this.database.transaction([this.storeName()], 'readonly').objectStore(this.storeName()).count()
+
+      request.onsuccess = () => { resolve(request.result) }
+      request.onerror = () => { resolve(0) }
+    })
   }
 }
