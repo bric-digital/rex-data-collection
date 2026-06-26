@@ -111,4 +111,18 @@ test.describe('REXDataCollectionModule — enrichment and export', () => {
     const count = await page.evaluate(() => (window as any).__collectionPlugin.countRecords())
     expect(count).toBe(0)
   })
+
+  test('getAllRecords flushes queued points before reading', async ({ page }) => {
+    await page.evaluate(() => {
+      ;(window as any).__collectionPlugin.queuedPoints.push({
+        generatorId: 'queued-only', dataPoint: { foo: 1 }, date: Date.now()
+      })
+    })
+
+    const records = await page.evaluate(() => (window as any).__collectionPlugin.getAllRecords()) as any[]
+    expect(records.some((r) => r.generatorId === 'queued-only')).toBe(true)
+
+    const queueLength = await page.evaluate(() => (window as any).__collectionPlugin.queuedPoints.length)
+    expect(queueLength).toBe(0)
+  })
 })

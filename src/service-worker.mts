@@ -337,30 +337,34 @@ export class REXDataCollectionModule extends REXServiceWorkerModule {
   }
 
   getAllRecords(): Promise<REXDataPointRecord[]> {
-    return new Promise<REXDataPointRecord[]>((resolve) => {
-      if (this.database === null) {
-        resolve([])
-        return
-      }
+    return this.persistDataPoints().then(() => {
+      return new Promise<REXDataPointRecord[]>((resolve) => {
+        if (this.database === null) {
+          resolve([])
+          return
+        }
 
-      const request = this.database.transaction([this.storeName()], 'readonly').objectStore(this.storeName()).getAll()
+        const request = this.database.transaction([this.storeName()], 'readonly').objectStore(this.storeName()).getAll()
 
-      request.onsuccess = () => { resolve(request.result) }
-      request.onerror = () => { resolve([]) }
+        request.onsuccess = () => { resolve(request.result) }
+        request.onerror = () => { resolve([]) }
+      })
     })
   }
 
   countRecords(): Promise<number> {
-    return new Promise<number>((resolve) => {
-      if (this.database === null) {
-        resolve(0)
-        return
-      }
+    return this.persistDataPoints().then(() => {
+      return new Promise<number>((resolve) => {
+        if (this.database === null) {
+          resolve(0)
+          return
+        }
 
-      const request = this.database.transaction([this.storeName()], 'readonly').objectStore(this.storeName()).count()
+        const request = this.database.transaction([this.storeName()], 'readonly').objectStore(this.storeName()).count()
 
-      request.onsuccess = () => { resolve(request.result) }
-      request.onerror = () => { resolve(0) }
+        request.onsuccess = () => { resolve(request.result) }
+        request.onerror = () => { resolve(0) }
+      })
     })
   }
 }
