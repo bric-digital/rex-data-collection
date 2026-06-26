@@ -1,1 +1,129 @@
-export {}
+import { REXConfiguration } from '@bric/rex-core/common'
+import rexCorePlugin, { REXServiceWorkerModule } from '@bric/rex-core/service-worker'
+
+const DEFAULT_DATABASE_VERSION = 1
+
+export interface REXPointMetadata {
+  source: string,
+  generator: string,
+  'generator-id': string,
+  timestamp: number,
+  timezone: string,
+  'configuration-hash'?: string,
+}
+
+export interface REXDataPoint {
+  date?: number,
+  configurationHash?: string,
+  'passive-data-metadata'?: REXPointMetadata,
+  [key: string]: any, // eslint-disable-line @typescript-eslint/no-explicit-any
+}
+
+export interface REXDataPointRecord {
+  dataPointId?: number,
+  generatorId: string,
+  dataPoint: REXDataPoint,
+  date: number,
+}
+
+export class DataPointAnnotator {
+  annotate(dataPoint: REXDataPoint): Promise<void> { // eslint-disable-line @typescript-eslint/no-unused-vars
+    return new Promise<void>((resolve) => { resolve() })
+  }
+
+  toString(): string { return 'DataPointAnnotator' }
+}
+
+export class REXDataCollectionModule extends REXServiceWorkerModule {
+  database: IDBDatabase | null = null
+  queuedPoints: REXDataPointRecord[] = []
+  lastPersisted: number = 0
+  dataPointAnnotators: DataPointAnnotator[] = []
+
+  constructor() {
+    super()
+
+    if (new.target === REXDataCollectionModule) {
+      throw new Error('REXDataCollectionModule is abstract; extend it in a module subclass')
+    }
+  }
+
+  configKey(): string {
+    throw new Error('Implement configKey() in the subclass')
+  }
+
+  databaseName(): string {
+    throw new Error('Implement databaseName() in the subclass')
+  }
+
+  databaseVersion(): number { return DEFAULT_DATABASE_VERSION }
+
+  storeName(): string { return 'dataPoints' }
+
+  shouldCollect(): boolean { return true }
+
+  registerDataPointAnnotator(annotator: DataPointAnnotator): void {
+    this.dataPointAnnotators.push(annotator)
+  }
+
+  setup() {
+    const request = indexedDB.open(this.databaseName(), this.databaseVersion())
+
+    request.onerror = (event) => {
+      console.error(`[rex-data-collection] Unable to open database: ${event}`)
+    }
+
+    request.onsuccess = () => {
+      this.database = request.result
+      console.log(`[rex-data-collection] Successfully opened database ${this.databaseName()}.`)
+    }
+
+    request.onupgradeneeded = (event) => {
+      this.database = request.result
+
+      switch ((event as IDBVersionChangeEvent).oldVersion) {
+        case 0: {
+          const dataPoints = this.database.createObjectStore(this.storeName(), {
+            keyPath: 'dataPointId',
+            autoIncrement: true
+          })
+
+          dataPoints.createIndex('generatorId', 'generatorId', { unique: false })
+          dataPoints.createIndex('date', 'date', { unique: false })
+
+          console.log(`[rex-data-collection] Created object store ${this.storeName()}.`)
+        }
+      }
+    }
+
+    this.refreshConfiguration()
+  }
+
+  refreshConfiguration() {
+    rexCorePlugin.fetchConfiguration()
+      .then((configuration: REXConfiguration) => {
+        if (configuration !== undefined) {
+          const section = (configuration as any)[this.configKey()] // eslint-disable-line @typescript-eslint/no-explicit-any
+
+          if (section !== undefined) {
+            this.updateConfiguration(section)
+            return
+          }
+        }
+
+        setTimeout(() => { this.refreshConfiguration() }, 1000)
+      })
+  }
+
+  updateConfiguration(section: Record<string, unknown>): void { // eslint-disable-line @typescript-eslint/no-unused-vars
+    // Subclasses override to read their configuration section.
+  }
+
+  enrichRecords(records: REXDataPointRecord[]): Promise<REXDataPoint[]> {
+    return Promise.resolve(records.map((record) => record.dataPoint))
+  }
+
+  persistDataPoints(): Promise<void> {
+    return Promise.resolve()
+  }
+}

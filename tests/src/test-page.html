@@ -1,0 +1,39 @@
+<!DOCTYPE html>
+<html lang="en">
+<head><meta charset="UTF-8"><title>Rex Data Collection Test Page</title></head>
+<body>
+  <div id="status">Loading…</div>
+  <script type="module">
+    window.chrome = {
+      runtime: {
+        getManifest: () => ({ name: 'Rex Data Collection Test', version: '0.0.1' }),
+        sendMessage: async () => ({}),
+        onMessage: {
+          addListener: (cb) => {
+            window.__chromeMessageListeners = window.__chromeMessageListeners || []
+            window.__chromeMessageListeners.push(cb)
+          }
+        }
+      },
+      storage: {
+        local: {
+          _data: {},
+          get: async (keys) => {
+            if (typeof keys === 'string') return { [keys]: window.chrome.storage.local._data[keys] }
+            if (Array.isArray(keys)) {
+              const r = {}; keys.forEach(k => { if (window.chrome.storage.local._data[k] !== undefined) r[k] = window.chrome.storage.local._data[k] }); return r
+            }
+            return { ...window.chrome.storage.local._data }
+          },
+          set: async (items) => { Object.assign(window.chrome.storage.local._data, items) },
+          remove: async (keys) => { (Array.isArray(keys) ? keys : [keys]).forEach(k => delete window.chrome.storage.local._data[k]) },
+          clear: async () => { window.chrome.storage.local._data = {} }
+        },
+        onChanged: { _listeners: [], addListener: (cb) => window.chrome.storage.onChanged._listeners.push(cb) }
+      }
+    }
+    document.getElementById('status').textContent = 'ready'
+  </script>
+  <script type="module" src="build/test-shim.bundle.js"></script>
+</body>
+</html>
