@@ -33,7 +33,7 @@
         "jiti": "^2.6.1",
         "typescript": "^5.9.2",
         "http-server": "^14.1.1",
-    "typescript-eslint": "^8.46.3"
+        "typescript-eslint": "^8.46.3"
     },
     "dependencies": {
         "@bric/rex-content-processing": "github:bric-digital/rex-content-processing",
