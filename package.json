@@ -1,6 +1,6 @@
 {
     "name": "@bric/rex-data-collection",
-    "version": "0.0.1",
+    "version": "0.1.0",
     "description": "REX module providing the shared event-to-IndexedDB data collection pipeline.",
     "keywords": ["extension", "rex"],
     "author": "Behavioral Research Innovation Center",
@@ -19,9 +19,12 @@
         "lint": "eslint src",
         "pretest": "node tests/scripts/build-test-bundle.js",
         "test": "playwright test",
+        "pretest:ci": "node tests/scripts/build-test-bundle.js",
         "test:ci": "playwright test --reporter=dot",
         "test:headed": "playwright test --headed",
-        "test:ui": "playwright test --ui"
+        "test:ui": "playwright test --ui",
+        "release:tag": "node scripts/tag-release.mjs",
+        "publish:github-release": "node scripts/publish-github-release.mjs"
     },
     "devDependencies": {
         "@eslint/js": "^9.39.1",
