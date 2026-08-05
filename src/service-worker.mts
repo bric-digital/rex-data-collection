@@ -99,6 +99,14 @@ export class REXDataCollectionModule extends REXServiceWorkerModule {
     }
 
     this.refreshConfiguration()
+
+    // The retry timer alone is not reliable in an MV3 worker; re-read whenever
+    // the stored configuration actually changes so enablement is deterministic.
+    chrome.storage.onChanged.addListener((changes, areaName) => {
+      if (areaName === 'local' && changes.REXConfiguration !== undefined) {
+        this.refreshConfiguration()
+      }
+    })
   }
 
   refreshConfiguration() {
@@ -208,8 +216,17 @@ export class REXDataCollectionModule extends REXServiceWorkerModule {
   }
 
   resolveIdentifier(): Promise<string> {
-    return chrome.runtime.sendMessage({ messageType: 'getIdentifier' })
-      .then((identifier: string) => (identifier === undefined || identifier === null ? 'unknown-id' : identifier).toString().trim())
+    // Ask rex-core directly: a service worker cannot chrome.runtime.sendMessage
+    // to itself, so the message API is only for other extension contexts.
+    return new Promise<string>((resolve) => {
+      const handled = rexCorePlugin.handleMessage({ messageType: 'getIdentifier' }, null, (identifier: string) => {
+        resolve((identifier === undefined || identifier === null ? 'unknown-id' : identifier).toString().trim())
+      })
+
+      if (handled !== true) {
+        resolve('unknown-id')
+      }
+    })
   }
 
   buildMetadata(record: REXDataPointRecord, identifier: string, userAgent: string): REXPointMetadata {
