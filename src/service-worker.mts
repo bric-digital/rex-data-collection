@@ -142,6 +142,46 @@ export class REXDataCollectionModule extends REXServiceWorkerModule {
     })
   }
 
+  deleteRecords(dataPointIds: number[]): Promise<number> {
+    return this.persistDataPoints().then(() => {
+      return new Promise<number>((resolve) => {
+        if (dataPointIds.length === 0 || this.database === null) {
+          resolve(0)
+          return
+        }
+
+        const objectStore = this.database.transaction([this.storeName()], 'readwrite').objectStore(this.storeName())
+
+        const pending = [...dataPointIds]
+
+        let deleted = 0
+
+        const deleteNext = () => {
+          const dataPointId = pending.pop()
+
+          if (dataPointId === undefined) {
+            resolve(deleted)
+            return
+          }
+
+          const request = objectStore.delete(dataPointId)
+
+          request.onsuccess = () => {
+            deleted += 1
+            deleteNext()
+          }
+
+          request.onerror = (event) => {
+            console.error(`[rex-data-collection] Failed to delete record ${dataPointId}:`, event)
+            deleteNext()
+          }
+        }
+
+        deleteNext()
+      })
+    })
+  }
+
   updateRecords(records: REXDataPointRecord[]): Promise<void> {
     return new Promise<void>((resolve, reject) => {
       if (records.length === 0 || this.database === null) {

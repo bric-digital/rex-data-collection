@@ -112,6 +112,33 @@ test.describe('REXDataCollectionModule — enrichment and export', () => {
     expect(count).toBe(0)
   })
 
+  test('deleteRecords removes only the named records', async ({ page }) => {
+    await dispatch(page, 'delete-a', {})
+    await dispatch(page, 'delete-keep', {})
+    await dispatch(page, 'delete-b', {})
+
+    const before = await page.evaluate(() => (window as any).__collectionPlugin.getAllRecords()) as any[]
+    expect(before.length).toBe(3)
+
+    const doomedIds = before.filter((r) => r.generatorId !== 'delete-keep').map((r) => r.dataPointId)
+    const deleted = await page.evaluate((ids) => (window as any).__collectionPlugin.deleteRecords(ids), doomedIds)
+    expect(deleted).toBe(2)
+
+    const after = await page.evaluate(() => (window as any).__collectionPlugin.getAllRecords()) as any[]
+    expect(after.length).toBe(1)
+    expect(after[0].generatorId).toBe('delete-keep')
+  })
+
+  test('deleteRecords with an empty list deletes nothing', async ({ page }) => {
+    await dispatch(page, 'delete-none', {})
+
+    const deleted = await page.evaluate(() => (window as any).__collectionPlugin.deleteRecords([]))
+    expect(deleted).toBe(0)
+
+    const count = await page.evaluate(() => (window as any).__collectionPlugin.countRecords())
+    expect(count).toBe(1)
+  })
+
   test('getAllRecords flushes queued points before reading', async ({ page }) => {
     await page.evaluate(() => {
       ;(window as any).__collectionPlugin.queuedPoints.push({
