@@ -372,7 +372,7 @@ export class REXDataCollectionModule extends REXServiceWorkerModule {
           const point = this.queuedPoints.pop()
 
           if (point !== undefined) {
-            const request = objectStore.add(point)
+            const request = objectStore.add(JSON.parse(JSON.stringify(point)))
 
             request.onsuccess = () => {
               console.log(`[rex-data-collection] Data point saved: ${point.generatorId}.`)

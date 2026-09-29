@@ -76,6 +76,20 @@ test.describe('REXDataCollectionModule — collection pipeline', () => {
     const count = await page.evaluate(() => (window as any).__collectionPlugin.countRecords())
     expect(count).toBe(0)
   })
+
+  // Producers such as rex-spider-chatgpt dispatch DateString objects in the
+  // same realm, so nothing serializes them before IndexedDB's structured
+  // clone, which keeps only originalValue and empties the Temporal value.
+  test('a DateString in an event is stored as its ISO timestamp', async ({ page }) => {
+    const started = await page.evaluate(async () => {
+      const w = window as any
+      w.__dispatchEvent({ name: 'date-string-test', started: new w.__DateString(1790105361.001933), date: Date.now() })
+      await w.__flushDataPoints()
+      const records = await w.__collectionPlugin.getAllRecords()
+      return records[0].dataPoint.started
+    })
+    expect(started).toBe('2026-09-22T19:29:21.001933056Z')
+  })
 })
 
 test.describe('REXDataCollectionModule — enrichment and export', () => {

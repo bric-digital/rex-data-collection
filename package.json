@@ -27,6 +27,7 @@
         "publish:github-release": "node scripts/publish-github-release.mjs"
     },
     "devDependencies": {
+        "@bric/rex-types": "github:bric-digital/rex-types",
         "@eslint/js": "^9.39.1",
         "@playwright/test": "^1.48.0",
         "chrome-types": "^0.1.387",

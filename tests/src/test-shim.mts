@@ -1,5 +1,6 @@
 import rexCorePlugin, { registerREXModule, dispatchEvent } from '@bric/rex-core/service-worker'
 import { REXDataCollectionModule, REXDataPoint, REXDataPointRecord } from '../../src/service-worker.mts'
+import { DateString } from '@bric/rex-types/types'
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 const g = globalThis as any
@@ -25,6 +26,7 @@ registerREXModule(plugin)
 g.__collectionPlugin = plugin
 g.__REXDataCollectionModule = REXDataCollectionModule
 g.__dispatchEvent = dispatchEvent
+g.__DateString = DateString
 g.__flushDataPoints = () => new Promise<number>((resolve) => {
   setTimeout(() => { plugin.persistDataPoints().then(resolve) }, 500)
 })
