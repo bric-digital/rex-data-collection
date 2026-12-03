@@ -1,102 +1,65 @@
 #!/usr/bin/env node
 
-import { execFileSync } from "node:child_process";
-import { readFile, writeFile } from "node:fs/promises";
-import path from "node:path";
-import { fileURLToPath } from "node:url";
+// Tag a release of this module. The versioning rule is in rex-core's RELEASING.md.
+//
+//   npm run release:tag -- 0.1.0
 
-const __filename = fileURLToPath(import.meta.url);
-const __dirname = path.dirname(__filename);
-const repoRoot = path.resolve(__dirname, "..");
+import { execFileSync } from 'node:child_process';
+import { readFile } from 'node:fs/promises';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const rawVersion = process.argv[2];
 
-function deriveNextVersion(version) {
-  const rcMatch = version.match(/^(\d+)\.(\d+)\.(\d+)-rc\.(\d+)$/);
-  if (rcMatch) {
-    const [, major, minor, patch, rc] = rcMatch;
-    return `${major}.${minor}.${patch}-rc.${Number.parseInt(rc, 10) + 1}`;
-  }
+const git = (args, opts = {}) => execFileSync('git', args, { cwd: repoRoot, encoding: 'utf8', ...opts });
 
-  const stableMatch = version.match(/^(\d+)\.(\d+)\.(\d+)$/);
-  if (stableMatch) {
-    const [, major, minor, patch] = stableMatch;
-    return `${major}.${minor}.${Number.parseInt(patch, 10) + 1}`;
-  }
-
-  throw new Error(`Cannot derive next version from ${version}.`);
+if (rawVersion === undefined) {
+  throw new Error('Usage: npm run release:tag -- <version>');
 }
 
-if (!rawVersion) {
-  throw new Error("Usage: npm run release:tag -- <version>");
-}
+const version = rawVersion.startsWith('v') ? rawVersion.slice(1) : rawVersion;
 
-const version = rawVersion.startsWith("v") ? rawVersion.slice(1) : rawVersion;
-
-if (!/^\d+\.\d+\.\d+(?:-rc\.\d+)?$/.test(version)) {
-  throw new Error(`Invalid version: ${rawVersion}. Expected X.Y.Z or X.Y.Z-rc.N`);
+if (/^\d+\.\d+\.\d+$/.test(version) === false) {
+  throw new Error(`Invalid version: ${rawVersion}. A release is X.Y.Z.`);
 }
 
 const tagName = `v${version}`;
-const packageJsonPath = path.join(repoRoot, "package.json");
-const packageJson = JSON.parse(await readFile(packageJsonPath, "utf8"));
-const currentVersion = packageJson.version;
+const packagePath = path.join(repoRoot, 'package.json');
+const pkg = JSON.parse(await readFile(packagePath, 'utf8'));
+const repoName = path.basename(git(['remote', 'get-url', 'origin']).trim(), '.git');
 
-if (currentVersion !== version) {
+if (pkg.version !== version) {
   throw new Error(
-    `package.json version is ${currentVersion}, but release:tag expects ${version}. ` +
-    "Update package.json before running release:tag."
+    `package.json version is ${pkg.version}, but release:tag expects ${version}. `
+    + 'Update package.json to the version you intend to release.',
   );
 }
 
-const statusOutput = execFileSync("git", ["status", "--porcelain"], {
-  cwd: repoRoot,
-  encoding: "utf8",
-}).trim();
-
-if (statusOutput.length > 0) {
-  throw new Error("Release tagging requires a clean git working tree.");
+if (git(['status', '--porcelain']).trim().length > 0) {
+  throw new Error('Release tagging requires a clean git working tree.');
 }
 
-try {
-  execFileSync("git", ["rev-parse", "--verify", "--quiet", tagName], {
-    cwd: repoRoot,
-    stdio: "ignore",
-  });
+if (git(['branch', '--show-current']).trim() !== 'main') {
+  throw new Error('Release tagging must run on main.');
+}
+
+git(['fetch', 'origin', 'main']);
+
+if (git(['rev-parse', 'HEAD']).trim() !== git(['rev-parse', 'origin/main']).trim()) {
+  throw new Error('Local main does not match origin/main. Run git pull, or push local commits through a pull request, first.');
+}
+
+if (git(['tag', '--list', tagName]).trim().length > 0) {
   throw new Error(`Git tag ${tagName} already exists.`);
-} catch (error) {
-  if (error.message === `Git tag ${tagName} already exists.`) {
-    throw error;
-  }
 }
 
-const branchName = execFileSync("git", ["branch", "--show-current"], {
-  cwd: repoRoot,
-  encoding: "utf8",
-}).trim();
-
-execFileSync("git", ["tag", "-a", tagName, "-m", `Release ${tagName}`], {
-  cwd: repoRoot,
-  stdio: "inherit",
-});
-
-const nextVersion = deriveNextVersion(version);
-packageJson.version = nextVersion;
-await writeFile(packageJsonPath, `${JSON.stringify(packageJson, null, 4)}\n`);
-
-execFileSync("git", ["add", "package.json"], {
-  cwd: repoRoot,
-  stdio: "inherit",
-});
-
-execFileSync("git", ["commit", "-m", `Start v${nextVersion} development`], {
-  cwd: repoRoot,
-  stdio: "inherit",
-});
-
-console.log(`Created tag ${tagName}.`);
-console.log(`Bumped package.json to ${nextVersion} in a follow-up commit.`);
-if (branchName) {
-  console.log(`Push with: git push origin ${branchName} --follow-tags`);
-} else {
-  console.log("Push your branch and tags when you're ready.");
+if (git(['ls-remote', '--tags', 'origin', `refs/tags/${tagName}`]).trim().length > 0) {
+  throw new Error(`Git tag ${tagName} already exists on origin.`);
 }
+
+git(['tag', '-a', tagName, '-m', `Release ${tagName}`], { stdio: 'inherit' });
+
+console.log(`\nCreated tag ${tagName}.`);
+console.log(`Push it with: git push origin refs/tags/${tagName}`);
+console.log(`Consumers pin with: "github:bric-digital/${repoName}#${tagName}"`);

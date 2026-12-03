@@ -1,5 +1,7 @@
 # rex-data-collection
 
+Current release: `v0.1.1`. Versions follow rex-core's rule: [RELEASING.md](https://github.com/bric-digital/rex-core/blob/main/RELEASING.md).
+
 Shared REX module providing the event-to-IndexedDB data collection pipeline:
 content processing, configuration hashing, annotators, a debounced IndexedDB
 queue, and PDK-shaped metadata building.

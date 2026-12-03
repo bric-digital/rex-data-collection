@@ -1,14 +1,22 @@
 {
     "name": "@bric/rex-data-collection",
-    "version": "0.1.0",
+    "version": "0.1.1",
     "description": "REX module providing the shared event-to-IndexedDB data collection pipeline.",
-    "keywords": ["extension", "rex"],
+    "keywords": [
+        "extension",
+        "rex"
+    ],
     "author": "Behavioral Research Innovation Center",
     "type": "module",
     "main": "index.mts",
     "homepage": "https://github.com/bric-digital/rex-data-collection",
-    "bugs": { "url": "https://github.com/bric-digital/rex-data-collection/issues" },
-    "repository": { "type": "git", "url": "git+https://github.com/bric-digital/rex-data-collection.git" },
+    "bugs": {
+        "url": "https://github.com/bric-digital/rex-data-collection/issues"
+    },
+    "repository": {
+        "type": "git",
+        "url": "git+https://github.com/bric-digital/rex-data-collection.git"
+    },
     "exports": {
         "./extension": "./src/extension.mts",
         "./browser": "./src/browser.mts",
@@ -41,7 +49,7 @@
     },
     "dependencies": {
         "@bric/rex-content-processing": "github:bric-digital/rex-content-processing",
-        "@bric/rex-core": "github:bric-digital/rex-core",
+        "@bric/rex-core": "github:bric-digital/rex-core#v0.1.0",
         "json-stable-stringify": "^1.3.0"
     }
 }
